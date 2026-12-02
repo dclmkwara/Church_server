@@ -1,12 +1,13 @@
 ﻿from __future__ import annotations
 
+import asyncio
 import time
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 from typing import Any
 
 from fasthtml.common import A, Details, Div, Form, H1, H2, H3, Input, Label, Link, Main, NotStr, P, Script, Span, Strong, Summary, Table, Tbody, Td, Th, Thead, Tr
-from faststrap import Button
+from faststrap import Badge, Button
 from starlette.requests import Request
 
 from ..backend import format_scope_display_id
@@ -14,6 +15,7 @@ from ..components.chartjs import _chart_host
 from ..communication.dashboard_service import DashboardService
 from ..communication.active_scope import active_scope_context, scope_link
 from ..communication.church_data_service import ChurchDataService
+from ..communication.organization_service import OrganizationService
 from app.core import dashboard_perf
 from app.services.analytics.program_config import ATTENTION_DECLINE_PCT, ATTENTION_MIN_COMPARABLE_LOCATIONS, reporting_today
 from ..backend.config import get_backend_config
@@ -271,7 +273,8 @@ _METRIC_DEFINITIONS = {
 }
 
 
-def _metric(label: str, value: str, note: str, classification: str) -> Any:
+def _metric(label: str, value: str, note: str, classification: str, *, href: str | None = None, link_label: str = "View details") -> Any:
+    footer = A(f"{link_label} →", href=href, cls="analytics-metric-link small fw-semibold text-decoration-none mt-2 d-inline-block") if href else None
     return Div(
         Div(
             Span(label, cls="analytics-kicker"),
@@ -284,7 +287,217 @@ def _metric(label: str, value: str, note: str, classification: str) -> Any:
         ),
         H3(value, cls="analytics-value"),
         P(note, cls="analytics-note"),
+        footer,
         cls="analytics-metric panel",
+    )
+
+
+def _structure_summary_values(tree_nodes: list[dict[str, Any]], scope_path: str, level: str) -> tuple[str, str]:
+    scoped = [
+        node for node in (tree_nodes or [])
+        if _path_within(str(node.get("path") or ""), scope_path)
+    ]
+    regions = sum(1 for n in scoped if str(n.get("kind") or "").lower() == "region")
+    groups = sum(1 for n in scoped if str(n.get("kind") or "").lower() == "group")
+    locations = sum(1 for n in scoped if str(n.get("kind") or "").lower() == "location")
+    if level == "State":
+        return f"{_number(locations)} locations", f"{regions} regions · {groups} groups in this state."
+    if level == "Region":
+        return f"{_number(locations)} locations", f"{groups} groups in this region."
+    if level == "Group":
+        return f"{_number(locations)} locations", "Churches in this group."
+    return "1 location", "Local church jurisdiction."
+
+
+def _demographics_panel(
+    current: dict[str, Any],
+    last_approved_entry: tuple[date, dict[str, Any]] | None,
+    latest_date: date,
+    program_label: str,
+    ctx: Any,
+) -> Any:
+    source_row = current
+    source_date = latest_date
+    cats = (source_row.get("categories") or {}) if isinstance(source_row, dict) else {}
+    total = sum(_integer(cats.get(k)) for k in ("adult_male", "adult_female", "youth_male", "youth_female", "boys", "girls"))
+    if total == 0 and last_approved_entry is not None:
+        prev_date, prev_row = last_approved_entry
+        prev_cats = (prev_row.get("categories") or {}) if isinstance(prev_row, dict) else {}
+        prev_total = sum(_integer(prev_cats.get(k)) for k in ("adult_male", "adult_female", "youth_male", "youth_female", "boys", "girls"))
+        if prev_total > 0:
+            source_row = prev_row
+            source_date = prev_date
+            cats = prev_cats
+            total = prev_total
+
+    am, af = _integer(cats.get("adult_male")), _integer(cats.get("adult_female"))
+    ym, yf = _integer(cats.get("youth_male")), _integer(cats.get("youth_female"))
+    boys, girls = _integer(cats.get("boys")), _integer(cats.get("girls"))
+    counted_locs = _integer(source_row.get("n_counted"))
+    expected_locs = _integer(source_row.get("n_expected"))
+
+    if total <= 0:
+        body = P(
+            f"No approved {program_label} demographic breakdown is available yet for this period.",
+            cls="analytics-muted mb-0",
+        )
+    else:
+        male_total = am + ym + boys
+        female_total = af + yf + girls
+        adults = am + af
+        youths = ym + yf
+        children = boys + girls
+        pct = lambda part: round(100 * part / total)
+        pills = Div(
+            Badge(f"Male {pct(male_total)}% ({_number(male_total)})", variant="primary", cls="me-1 mb-1"),
+            Badge(f"Female {pct(female_total)}% ({_number(female_total)})", variant="info", cls="me-1 mb-1"),
+            Badge(f"Adults {pct(adults)}%", variant="secondary", cls="me-1 mb-1"),
+            Badge(f"Youths {pct(youths)}%", variant="secondary", cls="me-1 mb-1"),
+            Badge(f"Children {pct(children)}%", variant="secondary", cls="mb-1"),
+            cls="d-flex flex-wrap gap-1 mb-2",
+        )
+        config = {
+            "type": "bar",
+            "data": {
+                "labels": ["Adult M", "Adult F", "Youth M", "Youth F", "Boys", "Girls"],
+                "datasets": [
+                    {
+                        "label": f"{program_label} ({_short_date(source_date)})",
+                        "data": [am, af, ym, yf, boys, girls],
+                        "backgroundColor": ["#1d4f91", "#2563eb", "#059669", "#10b981", "#d97706", "#f59e0b"],
+                        "borderRadius": 4,
+                    }
+                ],
+            },
+            "options": {
+                "indexAxis": "y",
+                "responsive": True,
+                "maintainAspectRatio": False,
+                "plugins": {"legend": {"display": False}},
+                "scales": {
+                    "x": {"beginAtZero": True, "grid": {"color": "rgba(148,163,184,0.18)"}, "ticks": {"color": "#64748b"}},
+                    "y": {"grid": {"display": False}, "ticks": {"color": "#475569"}},
+                },
+            },
+        }
+        body = Div(pills, _chart_host(config, height=200, cls="analytics-chartjs-host"))
+
+    return Div(
+        Div(
+            H2("Population & demographic ratio", cls="analytics-panel-title"),
+            A("People & demographics →", href=scope_link(ctx, "/people"), cls="small fw-semibold text-decoration-none"),
+            cls="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-1",
+        ),
+        P(
+            f"Based on {counted_locs} of {expected_locs} locations · {_short_date(source_date)} ({program_label}).",
+            cls="analytics-note",
+        ),
+        body,
+        cls="panel analytics-demo-panel",
+    )
+
+
+def _recent_programs_panel(
+    ctx: Any,
+    program_rows: list[dict[str, Any]],
+    meeting_stats: dict[str, Any],
+) -> Any:
+    items = []
+    for row in (program_rows or [])[:4]:
+        label = str(row.get("label") or "Program")
+        lowered = label.lower()
+        if "retreat" in lowered:
+            href = scope_link(ctx, "/church-data/programs/analytics/retreat")
+        elif "crusade" in lowered:
+            href = scope_link(ctx, "/church-data/programs/analytics/crusade")
+        elif "worker" in lowered or "leader" in lowered:
+            href = scope_link(ctx, "/church-data/meetings")
+        else:
+            href = scope_link(ctx, "/church-data/population-attendance")
+        items.append(
+            Div(
+                Div(
+                    Strong(label, cls="d-block"),
+                    Span(f"{_number(row.get('records'))} submissions", cls="small text-muted"),
+                ),
+                Div(
+                    Strong(_number(row.get("total")), cls="me-2"),
+                    A("View →", href=href, cls="btn btn-sm btn-outline-primary"),
+                    cls="d-flex align-items-center",
+                ),
+                cls="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom",
+            )
+        )
+    if meeting_stats and (_integer(meeting_stats.get("month_events")) or _integer(meeting_stats.get("month_turnout"))):
+        items.append(
+            Div(
+                Div(
+                    Strong("Special / combined programs (this month)", cls="d-block"),
+                    Span(f"{_integer(meeting_stats.get('month_events'))} events recorded", cls="small text-muted"),
+                ),
+                Div(
+                    Strong(_number(meeting_stats.get("month_turnout")), cls="me-2"),
+                    A("Programs →", href=scope_link(ctx, "/church-data/programs"), cls="btn btn-sm btn-outline-primary"),
+                    cls="d-flex align-items-center",
+                ),
+                cls="d-flex justify-content-between align-items-center gap-2 py-2",
+            )
+        )
+    body = Div(*items) if items else P("No recent program submissions in this scope yet.", cls="analytics-muted mb-0")
+    return Div(
+        Div(
+            H2("Recent programs summary", cls="analytics-panel-title"),
+            A("All programs →", href=scope_link(ctx, "/church-data/programs"), cls="small fw-semibold text-decoration-none"),
+            cls="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-1",
+        ),
+        P("Latest turnout across weekly and special church programs.", cls="analytics-note"),
+        body,
+        cls="panel analytics-programs-panel",
+    )
+
+
+def _spotlight_panel(
+    ctx: Any,
+    children: list[dict[str, Any]],
+    child_reports: list[dict[str, Any]],
+    level: str,
+    program_label: str,
+) -> Any:
+    ranked = []
+    for child, report in zip(children, child_reports):
+        overview = report.get("overview") or {}
+        total = overview.get("total")
+        if total is None:
+            continue
+        ranked.append((
+            _integer(total),
+            str(child.get("name") or format_scope_display_id(str(child.get("path") or "")) or "Unit"),
+            str(child.get("path") or ""),
+            overview.get("expected_population_percent"),
+        ))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    top_rows = []
+    for idx, (total, name, path, pct) in enumerate(ranked[:3], start=1):
+        pct_text = f" · {float(pct):.0f}% of est." if pct is not None else ""
+        href = _scope_dashboard_link(ctx, path)
+        top_rows.append(
+            A(
+                Div(
+                    Badge(f"#{idx}", variant="success" if idx == 1 else "light", cls="me-2"),
+                    Strong(name),
+                ),
+                Span(f"{_number(total)}{pct_text}", cls="small fw-semibold text-body-emphasis"),
+                href=href,
+                cls="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom text-decoration-none text-reset",
+            )
+        )
+    child_noun = {"State": "regions", "Region": "groups", "Group": "locations"}.get(level, "units")
+    body = Div(*top_rows) if top_rows else P(f"No counted {child_noun} for this {program_label} occurrence yet.", cls="analytics-muted mb-0")
+    return Div(
+        H2(f"Highest turnout · {child_noun.title()}", cls="analytics-panel-title"),
+        P(f"Top reporting {child_noun} for {program_label}. Select one to drill down.", cls="analytics-note"),
+        body,
+        cls="panel analytics-spotlight-panel",
     )
 
 
@@ -748,9 +961,19 @@ async def render_analytics_dashboard(request: Request, ctx: Any) -> Any:
         )
         dashboard_perf.finish_trace(trace, trace_token, render_ms=(time.perf_counter() - render_started) * 1000, request=request)
         return result
-    collection = await DashboardService.program_collection_summary(
-        request, ctx, program_label=program_label, occurrence_date=latest.isoformat(), scope_path=scope_path,
+    collection_res, tree_res, prog_res, meet_res = await asyncio.gather(
+        DashboardService.program_collection_summary(
+            request, ctx, program_label=program_label, occurrence_date=latest.isoformat(), scope_path=scope_path,
+        ),
+        OrganizationService.list_hierarchy_tree(request, ctx),
+        DashboardService.program_comparison(request, ctx, limit=4),
+        DashboardService.worker_meeting_comparison(request, ctx),
+        return_exceptions=True,
     )
+    collection = collection_res if isinstance(collection_res, dict) else {"unavailable": True, "message": "Collection data unavailable."}
+    tree_nodes = tree_res if isinstance(tree_res, list) else []
+    program_rows = prog_res if isinstance(prog_res, list) else []
+    meeting_stats = meet_res if isinstance(meet_res, dict) else {}
     history = series.get("scope") if isinstance(series.get("scope"), list) else []
     history = history[-data_weeks:]
     current = history[-1] if history else {}
@@ -798,28 +1021,45 @@ async def render_analytics_dashboard(request: Request, ctx: Any) -> Any:
         if extra_bits:
             occurrence_note = f"{occurrence_note} · {' · '.join(extra_bits)}."
     active_workers = summary.get("active_workers")
+    structure_val, structure_note = _structure_summary_values(tree_nodes, scope_path, level)
+    structure_href = scope_link(ctx, "/organization") if getattr(ctx, "level", 2) >= 3 else scope_link(ctx, "/people/workers")
+    estimate_suffix = f" ({expected_value} of est.)" if expected_percent is not None else ""
     overview_metrics = [
-        _metric(f"Latest {program_label} attendance", population_value, occurrence_note, "Reported attendance"),
+        _metric(
+            "Jurisdiction structure",
+            structure_val,
+            structure_note,
+            "Reporting coverage",
+            href=structure_href,
+            link_label="View hierarchy" if getattr(ctx, "level", 2) >= 3 else "View location",
+        ),
+        _metric(
+            f"Latest {program_label} attendance",
+            f"{population_value}{estimate_suffix}" if current.get("total") is not None else population_value,
+            occurrence_note,
+            "Reported attendance",
+            href=scope_link(ctx, "/church-data/population-attendance"),
+            link_label="Open Weekly Programs",
+        ),
         _metric(
             "Active church workers",
             "Unavailable" if active_workers is None else _number(active_workers),
-            "Recognized workers marked Active in this scope.",
+            f"Recognized workers marked Active · {_integer(current.get('n_received'))} of {_integer(current.get('n_expected'))} locations reported.",
             "Active church workers",
-        ),
-        _metric(
-            "Reporting coverage",
-            f"{_integer(current.get('n_received'))} of {_integer(current.get('n_expected'))}",
-            f"{_integer((current.get('coverage') or {}).get('approved'))} approved · "
-            f"{pending_count_this_occ} awaiting review · "
-            f"{_coverage_values(current)['missing']} not reported · {_short_date(latest)}.",
-            "Reporting coverage",
+            href=scope_link(ctx, "/people/workers"),
+            link_label="View workers",
         ),
         _metric(
             "Combined tithes and offerings",
             *_collection_card_values(collection),
             "Combined collection",
+            href=scope_link(ctx, "/church-data/finance"),
+            link_label="View finance",
         ),
     ]
+    demographics_panel = _demographics_panel(current, last_approved_entry, latest, program_label, ctx)
+    recent_programs_panel = _recent_programs_panel(ctx, program_rows, meeting_stats)
+    spotlight_panel = _spotlight_panel(ctx, children, child_reports, level, program_label) if level != "Location" else None
 
     if level == "Location":
         location_nodes = series.get("location_nodes") or []
@@ -903,7 +1143,13 @@ async def render_analytics_dashboard(request: Request, ctx: Any) -> Any:
                 filters,
                 Div(Span(cls="spinner-border spinner-border-sm", aria_hidden="true"), Span("Loading report…", cls="ms-2"), id="analytics-filter-loading", role="status", aria_live="polite", hidden=True, cls="analytics-filter-loading"),
                 Div(
+                    demographics_panel,
+                    recent_programs_panel,
+                    cls="analytics-executive-split mb-3",
+                ),
+                Div(
                     Div(children_panel, id="analytics-children-panel"),
+                    *([spotlight_panel] if spotlight_panel is not None else []),
                     initial_attention,
                     _waiting_on_decision(summary, weeks, ctx),
                     cls="analytics-content-split analytics-priority-panels",

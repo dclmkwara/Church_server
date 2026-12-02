@@ -595,3 +595,24 @@ html { scroll-padding-top:76px; }
   height: var(--chart-height, 260px) !important;
   max-height: var(--chart-height, 260px);
 }
+
+/* === Executive 4-Band Dashboard Split === */
+.prototype-dashboard .analytics-executive-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@media (min-width: 992px) {
+  .prototype-dashboard .analytics-executive-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.prototype-dashboard .analytics-demo-panel,
+.prototype-dashboard .analytics-programs-panel,
+.prototype-dashboard .analytics-spotlight-panel {
+  padding: 14px;
+  min-width: 0;
+}
+.prototype-dashboard .analytics-metric-link:hover {
+  text-decoration: underline !important;
+}
