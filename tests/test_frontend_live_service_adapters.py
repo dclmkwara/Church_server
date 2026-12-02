@@ -323,10 +323,11 @@ def test_live_service_signatures_match_route_operations():
 
 
 def test_count_summary_combines_usher_sections_but_preserves_source_rows(monkeypatch):
+    current_month = date.today().isoformat()[:7]
     rows = [
-        {"event_id": "evt-1", "event_title": "Sunday Service", "date": "2026-11-01", "location_id": "loc-1", "location": "Central", "total": 40},
-        {"event_id": "evt-1", "event_title": "Sunday Service", "date": "2026-11-01", "location_id": "loc-1", "location": "Central", "total": 35},
-        {"event_id": "evt-2", "event_title": "Monday Service", "date": "2026-11-02", "location_id": "loc-1", "location": "Central", "total": 20},
+        {"event_id": "evt-1", "event_title": "Sunday Service", "date": f"{current_month}-01", "location_id": "loc-1", "location": "Central", "total": 40},
+        {"event_id": "evt-1", "event_title": "Sunday Service", "date": f"{current_month}-01", "location_id": "loc-1", "location": "Central", "total": 35},
+        {"event_id": "evt-2", "event_title": "Monday Service", "date": f"{current_month}-02", "location_id": "loc-1", "location": "Central", "total": 20},
     ]
     monkeypatch.setattr(church_data_service, "_list_count_submissions_public", AsyncMock(return_value=rows))
     monkeypatch.setattr(ChurchDataService, "use_mock", AsyncMock(return_value=False))

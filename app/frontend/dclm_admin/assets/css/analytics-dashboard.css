@@ -517,3 +517,81 @@ html { scroll-padding-top:76px; }
   .prototype-dashboard .analytics-hub-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .prototype-dashboard .analytics-hub-link { justify-content:center; min-height:44px; padding-inline:8px; text-align:center; }
 }
+
+/* === Phase 2 Layout, Filter, Popover & Chart.js Fixes === */
+.prototype-dashboard .analytics-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.prototype-dashboard .analytics-filter-label {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.prototype-dashboard .analytics-filter-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.prototype-dashboard .analytics-pending-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: normal;
+  flex: 1 1 240px;
+}
+.prototype-dashboard .analytics-card-head {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  position: relative;
+}
+.prototype-dashboard .analytics-kicker {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.prototype-dashboard .analytics-info > p {
+  right: 0;
+  left: auto;
+  width: min(260px, calc(100vw - 40px));
+}
+@media (min-width: 992px) {
+  .prototype-dashboard .analytics-priority-panels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .prototype-dashboard .analytics-priority-panels > #analytics-children-panel {
+    grid-column: 1 / -1;
+  }
+  .prototype-dashboard .analytics-priority-panels .analytics-table {
+    min-width: 0;
+    width: 100%;
+  }
+}
+.prototype-dashboard .analytics-decision-row--link {
+  color: inherit;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-inline: -8px;
+  transition: background-color 0.15s ease;
+}
+.prototype-dashboard .analytics-decision-row--link:hover {
+  background: var(--ad-panel-2);
+  color: var(--ad-blue);
+}
+.prototype-dashboard .analytics-chartjs-host {
+  position: relative;
+  width: 100%;
+  height: auto;
+}
+.prototype-dashboard .analytics-chartjs-host .chartjs-canvas {
+  width: 100% !important;
+  height: var(--chart-height, 260px) !important;
+  max-height: var(--chart-height, 260px);
+}

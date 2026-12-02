@@ -12,7 +12,6 @@ from ..communication.active_scope import scope_link
 from ..components.feedback import simple_toast_response
 from ..components.shell import hidden_context_inputs, primary_button, shell_layout
 from ..components.ui import approval_card, empty_state, page_intro, page_stack, section_card, status_badge
-from ..mock_data import STORE
 
 
 INBOX_FILTERS = [
@@ -140,6 +139,7 @@ def _contextual_review_links(ctx):
 
 
 def register_inbox_routes(app) -> None:
+    @app.get("/actions")
     @app.get("/inbox")
     async def inbox(request: Request, kind: str = "all"):
         ctx = build_context(request)

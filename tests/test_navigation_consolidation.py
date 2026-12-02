@@ -121,7 +121,12 @@ def test_major_program_pages_have_one_distinct_active_sidebar_item(monkeypatch):
     monkeypatch.setattr(shell, "get_backend_config", lambda: SimpleNamespace(enabled=False))
     monkeypatch.setattr(auth_context, "get_backend_config", lambda: SimpleNamespace(enabled=False))
     ctx = build_context({"profile": "state_overseer"})
-    program_items = next(group["items"] for group in NAV_GROUPS if group["label"] == "Major Programs")
+    program_items = [
+        item
+        for group in NAV_GROUPS
+        for item in group["items"]
+        if item["key"] in {"programs", "retreat", "crusade"}
+    ]
     assert {item["label"]: item["key"] for item in program_items} == {
         "Programs": "programs", "Retreat": "retreat", "Crusade": "crusade",
     }
@@ -131,14 +136,14 @@ def test_major_program_pages_have_one_distinct_active_sidebar_item(monkeypatch):
         assert item["href"] in rendered
 
 
-def test_finance_analytics_menu_link_selects_the_existing_financial_report_tab():
-    finance_link = next(
+def test_reports_menu_link_is_present():
+    reports_link = next(
         item["href"]
         for group in NAV_GROUPS
         for item in group["items"]
-        if item["label"] == "Finance Analytics"
+        if item["label"] == "Reports"
     )
-    assert finance_link == "/reports?tab=financial"
+    assert reports_link == "/reports"
 
 
 def test_every_visible_menu_destination_has_a_registered_route(monkeypatch):

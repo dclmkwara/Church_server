@@ -159,6 +159,28 @@ def register_auth_routes(app) -> None:
                 toast_variant="danger",
                 toast_title="Sign in failed",
             )
+        if identity.role_score < 2:
+            msg = (
+                "This web console is for Pastoral and Administrative Leadership (Levels 2–5). "
+                "Please sign in using the DCLM Field Utility App for worker and usher submissions."
+            )
+            return _auth_layout(
+                content=_login_form(next_path=AuthService.sanitize_next_path(next) or "/dashboard", error=msg),
+                toast_message=msg,
+                toast_variant="warning",
+                toast_title="Use Field Utility App",
+            )
+        if identity.role_score > 5:
+            msg = (
+                "This web console is scoped to State, Regional, Group, and Location leadership (Levels 2–5). "
+                "Please use the Zonal/National/Global Executive portal for higher-level oversight."
+            )
+            return _auth_layout(
+                content=_login_form(next_path=AuthService.sanitize_next_path(next) or "/dashboard", error=msg),
+                toast_message=msg,
+                toast_variant="warning",
+                toast_title="Use Executive Portal",
+            )
         target = AuthService.sanitize_next_path(next) or "/dashboard"
         response_started = perf_counter()
         response = RedirectResponse(_append_profile(target, identity.profile_key), status_code=303)

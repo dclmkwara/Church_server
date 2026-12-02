@@ -101,6 +101,7 @@ class BackendAuthMiddleware(BaseHTTPMiddleware):
     PROTECTED_PREFIXES = (
 
         "/dashboard",
+        "/actions",
         "/inbox",
         "/people",
         "/church-data",

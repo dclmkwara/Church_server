@@ -214,8 +214,8 @@ PROFILE_CONFIGS = {
 
 VISIBLE_MODULES = {
     1: ["dashboard", "inbox", "church-data"],
-    2: ["dashboard", "inbox", "people", "workflows", "church-data", "fellowship", "reports", "system"],
-    3: ["dashboard", "inbox", "people", "workflows", "church-data", "fellowship", "organization", "reports", "system"],
+    2: ["dashboard", "inbox", "people", "workflows", "church-data", "fellowship", "communication", "reports", "system"],
+    3: ["dashboard", "inbox", "people", "workflows", "church-data", "fellowship", "organization", "communication", "reports", "system"],
     4: ["dashboard", "inbox", "people", "workflows", "church-data", "fellowship", "organization", "communication", "reports", "system"],
     5: ["dashboard", "inbox", "people", "workflows", "church-data", "fellowship", "organization", "communication", "reports", "system"],
     6: ["dashboard", "inbox", "people", "workflows", "church-data", "fellowship", "organization", "communication", "reports"],

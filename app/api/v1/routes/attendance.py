@@ -100,6 +100,7 @@ async def list_workers_for_attendance(
     query = select(Worker).where(
         Worker.location_id == location_id,
         Worker.approval_status == "approved",
+        func.lower(func.coalesce(Worker.status, "")) == "active",
         Worker.is_deleted == False,
     ).offset(skip).limit(limit)
     result = await db.execute(query)
@@ -126,6 +127,7 @@ async def search_workers_for_attendance(
     query = select(Worker).where(
         scope_filter(Worker.path, effective_scope),
         Worker.approval_status == "approved",
+        func.lower(func.coalesce(Worker.status, "")) == "active",
         Worker.is_deleted == False,
         Worker.name.ilike(f"{prefix}%"),
     )

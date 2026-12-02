@@ -4,7 +4,7 @@ from datetime import date as date_type, datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text, extract, exists, cast
+from sqlalchemy import select, text, extract, exists, cast, func
 from sqlalchemy.orm import selectinload, joinedload
 from app.api import deps
 from app.db.filters import scope_filter, scope_or_ancestor_filter
@@ -584,6 +584,7 @@ async def get_event_attendance_roster(
     roster_result = await db.execute(select(Worker).where(
         scope_filter(Worker.path, str(event.path)),
         Worker.approval_status == 'approved',
+        func.lower(func.coalesce(Worker.status, '')) == 'active',
         Worker.is_deleted.is_(False),
     ).order_by(Worker.name.asc()).limit(5000))
     workers = roster_result.scalars().all()

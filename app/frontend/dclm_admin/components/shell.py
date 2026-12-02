@@ -22,56 +22,47 @@ NAV_GROUPS = [
         ],
     },
     {
-        "label": "Weekly Services & Giving",
+        "label": "Services & Programs",
         "module": "church-data",
         "items": [
             {"label": "Program Attendance", "icon": "graph-up", "href": "/church-data/population-attendance", "key": "church", "permission": "counts:read"},
             {"label": "Offerings and Tithes", "icon": "cash-stack", "href": "/church-data/finance", "key": "finance", "permission": "offerings:read"},
-        ],
-    },
-    {
-        "label": "Major Programs",
-        "module": "church-data",
-        "items": [
+            {"label": "Worker & Leader Meetings", "icon": "calendar-check", "href": "/church-data/meetings", "key": "meetings", "permission": "attendance:read"},
             {"label": "Programs", "icon": "calendar-event", "href": "/church-data/programs", "key": "programs", "permission": "programs:read"},
             {"label": "Retreat", "icon": "calendar-heart", "href": "/church-data/programs/analytics/retreat", "key": "retreat", "permission": "programs:read"},
             {"label": "Crusade", "icon": "broadcast", "href": "/church-data/programs/analytics/crusade", "key": "crusade", "permission": "programs:read"},
+            {"label": "Fellowship", "icon": "house-heart", "href": "/fellowship", "key": "fellowship", "module": "fellowship", "permission": "fellowship:read"},
         ],
     },
     {
-        "label": "People & Demographics",
-        "module": "people",
-        "items": [
-            {"label": "People overview", "icon": "people", "href": "/people", "key": "people"},
-            {"label": "Members", "icon": "person-vcard", "href": "/people/members", "key": "members", "permission": "records:read"},
-            {"label": "Newcomers", "icon": "person-hearts", "href": "/church-data/newcomers", "key": "newcomers", "module": "church-data", "permission": "records:read"},
-        ],
-    },
-    {
-        "label": "Workforce & App Access",
+        "label": "People & Workforce",
         "module": "people",
         "items": [
             {"label": "Workers", "icon": "people", "href": "/people/workers", "key": "workers", "permission": "workers:read"},
-            {"label": "Worker & Leader Meetings", "icon": "calendar-check", "href": "/church-data/meetings", "key": "meetings", "module": "church-data", "permission": "attendance:read"},
             {"label": "App Users", "icon": "person-badge", "href": "/people/users", "key": "users", "permission": "users:read"},
+            {"label": "Members", "icon": "person-vcard", "href": "/people/members", "key": "members", "permission": "records:read"},
+            {"label": "Newcomers", "icon": "person-hearts", "href": "/church-data/newcomers", "key": "newcomers", "module": "church-data", "permission": "records:read"},
+            {"label": "Documented Population", "icon": "people-fill", "href": "/analytics/expected-population", "key": "expected-population", "module": "system", "min_level": 5, "permission": "population_estimates:manage"},
         ],
     },
     {
-        "label": "More",
-        "module": "dashboard",
+        "label": "Actions & Comms",
+        "module": "inbox",
         "items": [
-            {"label": "Inbox", "icon": "inbox", "href": "/inbox", "key": "inbox", "module": "inbox"},
+            {"label": "Inbox", "icon": "inbox", "href": "/actions", "key": "inbox", "module": "inbox"},
             {"label": "Count Review", "icon": "clipboard-check", "href": "/church-data/count-review", "key": "count-review", "module": "church-data", "permission": "counts:review"},
-            {"label": "My Requests", "icon": "diagram-3", "href": "/workflows", "key": "workflows", "module": "workflows"},
+            {"label": "Messages", "icon": "megaphone", "href": "/communication", "key": "communication", "module": "communication", "permission": "announcements:read"},
+        ],
+    },
+    {
+        "label": "Reports & Admin",
+        "module": "reports",
+        "items": [
             {"label": "Pastor Report", "icon": "file-earmark-text", "href": "/dashboard/pastor-report", "key": "pastor-report", "module": "reports", "permission": "reports:read"},
             {"label": "Reports", "icon": "clipboard-data", "href": "/reports", "key": "reports", "module": "reports", "permission": "reports:read"},
-            {"label": "Finance Analytics", "icon": "graph-up-arrow", "href": "/reports?tab=financial", "key": "reports", "module": "reports", "permission": "reports:read"},
-            {"label": "Fellowship", "icon": "house-heart", "href": "/fellowship", "key": "fellowship", "module": "fellowship", "permission": "fellowship:read"},
             {"label": "Organization", "icon": "geo-alt", "href": "/organization", "key": "organization", "module": "organization", "min_level": 3},
-            {"label": "Documented Population", "icon": "people-fill", "href": "/analytics/expected-population", "key": "expected-population", "module": "system", "min_level": 5, "permission": "population_estimates:manage"},
             {"label": "Audit Log", "icon": "journal-text", "href": "/system/audit-logs", "key": "system", "module": "system", "permission": "system:read_audit_logs"},
             {"label": "Roles and Permissions", "icon": "shield-lock", "href": "/system/rbac", "key": "system", "module": "system", "min_level": 5, "permission": "rbac:read"},
-            {"label": "Messages", "icon": "megaphone", "href": "/communication", "key": "communication", "module": "communication", "min_level": 4, "permission": "announcements:read"},
         ],
     },
 ]
@@ -356,7 +347,7 @@ def _mobile_bottom_nav(ctx: AdminContext, active_key: str) -> Any:
     # Menu button opens the mobile side-nav without anchor navigation or focus underline.
     items.append(
         Button(
-            Icon("list", size="1.25em", cls="mb-1"),
+            Icon("list", cls="mb-1 fs-5"),
             Small("Menu", cls="d-block", style="font-size: 0.75rem; line-height: 1;"),
             type="button",
             data_bs_toggle="offcanvas",

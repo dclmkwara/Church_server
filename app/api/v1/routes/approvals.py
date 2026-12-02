@@ -26,7 +26,7 @@ def _require_worker_change_requester(current_user: User) -> None:
         raise HTTPException(status_code=403, detail="Worker-change request permission is required")
 
 
-@router.post("/transfers", response_model=TransferRequestResponse, status_code=201)
+@router.post("/transfers", response_model=TransferRequestResponse, status_code=201, deprecated=True)
 async def create_transfer_request(
     *,
     db: AsyncSession = Depends(deps.get_db),
@@ -52,7 +52,7 @@ async def create_transfer_request(
     )
 
 
-@router.get("/transfers", response_model=List[TransferRequestResponse])
+@router.get("/transfers", response_model=List[TransferRequestResponse], deprecated=True)
 async def list_transfer_requests(
     *,
     db: AsyncSession = Depends(deps.get_db),
@@ -67,7 +67,7 @@ async def list_transfer_requests(
     return await approvals.list_transfers(db, scope_path=scope_path, status=status, skip=skip, limit=limit)
 
 
-@router.post("/transfers/{request_id}/approve", response_model=TransferRequestResponse)
+@router.post("/transfers/{request_id}/approve", response_model=TransferRequestResponse, deprecated=True)
 async def approve_transfer_request(
     *,
     db: AsyncSession = Depends(deps.get_db),
@@ -83,7 +83,7 @@ async def approve_transfer_request(
     )
 
 
-@router.post("/transfers/{request_id}/reject", response_model=TransferRequestResponse)
+@router.post("/transfers/{request_id}/reject", response_model=TransferRequestResponse, deprecated=True)
 async def reject_transfer_request(
     *,
     db: AsyncSession = Depends(deps.get_db),

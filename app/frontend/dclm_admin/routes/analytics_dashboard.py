@@ -10,6 +10,7 @@ from faststrap import Button
 from starlette.requests import Request
 
 from ..backend import format_scope_display_id
+from ..components.chartjs import _chart_host
 from ..communication.dashboard_service import DashboardService
 from ..communication.active_scope import active_scope_context, scope_link
 from ..communication.church_data_service import ChurchDataService
@@ -118,7 +119,28 @@ def _age_label(age_hours: Any) -> str:
     return f"{age} hours"
 
 
-def _waiting_on_decision(summary: dict[str, Any], weeks: int) -> Any:
+_DECISION_ROUTES = {
+    "worker": "/people/workers?status=pending_verification",
+    "count": "/church-data/count-review",
+    "offering": "/church-data/finance",
+    "transfer": "/workflows",
+    "status": "/workflows",
+    "removal": "/workflows",
+    "user": "/people/users",
+}
+
+
+def _decision_href(ctx: Any, label: str) -> str:
+    lowered = label.lower()
+    for key, route in _DECISION_ROUTES.items():
+        if key in lowered:
+            path, _, query = route.partition("?")
+            extras = dict(part.split("=", 1) for part in query.split("&") if "=" in part)
+            return scope_link(ctx, path, **extras)
+    return scope_link(ctx, "/inbox")
+
+
+def _waiting_on_decision(summary: dict[str, Any], weeks: int, ctx: Any = None) -> Any:
     pending = summary.get("pending_approvals") or []
     rows = []
     for item in pending:
@@ -126,9 +148,19 @@ def _waiting_on_decision(summary: dict[str, Any], weeks: int) -> Any:
         count = _integer(item.get("count"))
         age = item.get("oldest_age_hours")
         age_text = "age unavailable" if age is None else f"oldest waiting {_age_label(age)}"
-        rows.append(Div(Span(label), Strong(_number(count)), Span(age_text, cls="analytics-muted"), cls="analytics-decision-row"))
+        row_inner = (Span(label, cls="fw-medium"), Strong(_number(count)), Span(age_text, cls="analytics-muted"))
+        if ctx is not None:
+            rows.append(
+                A(
+                    *row_inner,
+                    href=_decision_href(ctx, label),
+                    cls="analytics-decision-row analytics-decision-row--link text-decoration-none",
+                )
+            )
+        else:
+            rows.append(Div(*row_inner, cls="analytics-decision-row"))
     body = Div(*rows, cls="analytics-decision-list") if rows else P("No requests waiting for a decision.", cls="analytics-muted")
-    return Div(H2("Waiting on a decision", cls="analytics-panel-title"), P("Pending approvals in this scope, ordered by their oldest waiting item.", cls="analytics-note"), body, cls="panel analytics-decision-panel")
+    return Div(H2("Waiting on a decision", cls="analytics-panel-title"), P("Pending approvals in this scope. Select any item to review.", cls="analytics-note"), body, cls="panel analytics-decision-panel")
 
 
 def _short_date(value: date) -> str:
@@ -148,60 +180,85 @@ def _coverage_values(payload: dict[str, Any]) -> dict[str, int]:
 
 def _line_chart(points: list[dict[str, Any]], selected_weeks: int, program_label: str = "Sunday Worship") -> Any:
     shown = points[-selected_weeks:]
-    width, height, left, right = 900, 350, 58, 60
-    chart_w = width - left - right
-    line_top, line_bottom = 22, 180
-    bars_top, bars_bottom, date_y = 226, 304, 330
-    slot = chart_w / max(len(shown), 1)
-    values = [point["average"] for point in shown if point.get("average") is not None]
-    maximum = max(values, default=0)
-    scale_max = max(100, ((maximum + 99) // 100) * 100)
-    coords: list[tuple[float, float | None, dict[str, Any]]] = []
-    for index, point in enumerate(shown):
-        x = left + slot * (index + 0.5)
-        average = point.get("average")
-        y = None if average is None else line_bottom - ((line_bottom - line_top) * average / scale_max)
-        coords.append((x, y, point))
-    # Break the line at missing reports. A missing week must never be plotted
-    # at zero, because zero is a valid reported population.
-    line_segments: list[list[tuple[float, float]]] = []
-    current_segment: list[tuple[float, float]] = []
-    for x, y, _point in coords:
-        if y is None:
-            if current_segment:
-                line_segments.append(current_segment)
-                current_segment = []
-            continue
-        current_segment.append((x, y))
-    if current_segment:
-        line_segments.append(current_segment)
-    polylines = [" ".join(f"{x:.1f},{y:.1f}" for x, y in segment) for segment in line_segments if len(segment) > 1]
-    chart_paths = " | ".join(polylines)
-    svg = f'<svg class="analytics-svg" viewBox="0 0 {width} {height}" role="img" aria-label="Average reported population and reporting coverage for {escape(program_label)}">'
-    for fraction in (0, 0.5, 1):
-        y = line_top + (line_bottom - line_top) * fraction
-        svg += f'<line x1="{left}" y1="{y:.1f}" x2="{width-right}" y2="{y:.1f}" class="analytics-svg-grid" />'
-        svg += f'<text x="0" y="{y+4:.1f}" class="analytics-svg-label">{round(scale_max * (1-fraction))}</text>'
-        bar_y = bars_top + (bars_bottom - bars_top) * fraction
-        svg += f'<line x1="{left}" y1="{bar_y:.1f}" x2="{width-right}" y2="{bar_y:.1f}" class="analytics-svg-grid analytics-svg-coverage-grid" />'
-        svg += f'<text x="{width-right+8}" y="{bar_y+4:.1f}" class="analytics-svg-label">{round(100 * (1-fraction))}%</text>'
-    svg += "".join(f'<polyline points="{line}" class="analytics-svg-line" />' for line in polylines)
-    svg += "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4" class="analytics-svg-point" />' for x, y, point in coords if y is not None)
-    label_stride = max(1, (len(coords) + 4) // 5)
-    for index, (x, _y, point) in enumerate(coords):
-        expected = _integer(point.get("expected"))
-        share = min(100, max(0, 100 * _integer(point.get("counted")) / expected)) if expected else 0
-        bar_height = (bars_bottom - bars_top) * share / 100
-        svg += f'<rect x="{x-slot*0.25:.1f}" y="{bars_bottom-bar_height:.1f}" width="{slot*0.5:.1f}" height="{bar_height:.1f}" rx="3" class="analytics-svg-bar" data-week="{escape(str(point.get("date") or ""))}" data-share="{share:.1f}" />'
-        if index == 0 or index == len(coords) - 1 or index % label_stride == 0:
-            svg += f'<text x="{x:.1f}" y="{date_y}" text-anchor="middle" class="analytics-svg-label analytics-svg-date">{escape(str(point.get("date") or "")[5:])}</text>'
-    svg += '</svg>'
+    labels = [str(point.get("date") or "")[5:] or str(idx + 1) for idx, point in enumerate(shown)]
+    averages = [point.get("average") for point in shown]
+    coverages = [
+        round(min(100.0, max(0.0, 100.0 * _integer(point.get("counted")) / _integer(point.get("expected")))), 1)
+        if _integer(point.get("expected"))
+        else 0.0
+        for point in shown
+    ]
+    config = {
+        "type": "bar",
+        "data": {
+            "labels": labels,
+            "datasets": [
+                {
+                    "type": "line",
+                    "label": f"Avg {program_label} attendance",
+                    "data": averages,
+                    "yAxisID": "y",
+                    "borderColor": "#1d4f91",
+                    "backgroundColor": "rgba(29, 79, 145, 0.12)",
+                    "borderWidth": 3,
+                    "tension": 0.32,
+                    "spanGaps": False,
+                    "pointRadius": 4,
+                    "pointHoverRadius": 6,
+                    "pointBackgroundColor": "#1d4f91",
+                    "order": 1,
+                },
+                {
+                    "type": "bar",
+                    "label": "Reporting coverage (%)",
+                    "data": coverages,
+                    "yAxisID": "y1",
+                    "backgroundColor": "rgba(34, 160, 107, 0.35)",
+                    "borderColor": "#22a06b",
+                    "borderWidth": 1,
+                    "borderRadius": 4,
+                    "barPercentage": 0.5,
+                    "order": 2,
+                },
+            ],
+        },
+        "options": {
+            "responsive": True,
+            "maintainAspectRatio": False,
+            "interaction": {"mode": "index", "intersect": False},
+            "plugins": {
+                "legend": {"display": True, "position": "bottom", "labels": {"boxWidth": 12, "color": "#475569"}},
+                "tooltip": {"enabled": True},
+            },
+            "scales": {
+                "x": {"grid": {"display": False}, "ticks": {"color": "#64748b"}},
+                "y": {
+                    "type": "linear",
+                    "position": "left",
+                    "beginAtZero": True,
+                    "title": {"display": True, "text": "Avg attendance", "color": "#475569"},
+                    "ticks": {"color": "#64748b"},
+                    "grid": {"color": "rgba(148, 163, 184, 0.18)"},
+                },
+                "y1": {
+                    "type": "linear",
+                    "position": "right",
+                    "min": 0,
+                    "max": 100,
+                    "title": {"display": True, "text": "Coverage %", "color": "#475569"},
+                    "ticks": {"color": "#64748b"},
+                    "grid": {"drawOnChartArea": False},
+                },
+            },
+        },
+    }
     return Div(
-        Div(NotStr(svg), cls="analytics-chart-plot"),
-        P(f"Blue line: average population per counted location. Green bars: share of expected locations with a counted {program_label} report (0–100%). A missing week leaves a gap in the line; an approved zero is plotted at zero.", cls="analytics-legend small"),
+        _chart_host(config, height=260, cls="analytics-chartjs-host"),
+        P(
+            f"Blue line: average attendance per counted location. Green bars: share of expected locations with a counted {program_label} report (0–100%). Missing weeks leave a gap rather than plotting zero.",
+            cls="analytics-legend small mt-2 mb-0",
+        ),
         cls="analytics-chart",
-        data_points=chart_paths,
-        data_height=height,
     )
 
 
@@ -427,10 +484,20 @@ def _has_permission(ctx: Any, permission: str) -> bool:
 
 def _context_scope_link(ctx: Any, path: str, **overrides: str | None) -> str:
     if not isinstance(ctx, dict):
-        return scope_link(ctx, path, **overrides)
+        cleaned_overrides = dict(overrides)
+        if "scope_path" in cleaned_overrides:
+            extras = getattr(ctx, "query_extras", None) or {}
+            if "scope_kind" in extras:
+                cleaned_overrides.setdefault("scope_kind", None)
+            if "scope_label" in extras:
+                cleaned_overrides.setdefault("scope_label", None)
+        return scope_link(ctx, path, **cleaned_overrides)
     from urllib.parse import urlencode
 
     params = dict(ctx.get("query_extras") or {})
+    if "scope_path" in overrides:
+        params.pop("scope_kind", None)
+        params.pop("scope_label", None)
     scope_path = str(ctx.get("current_scope_path") or ctx.get("scope_path") or "")
     if scope_path:
         params.setdefault("scope_path", scope_path)
@@ -712,40 +779,47 @@ async def render_analytics_dashboard(request: Request, ctx: Any) -> Any:
             f"{current.get('expected_population_no_estimate_locations', 0)} counted locations have no estimate."
         )
     can_manage_expected = level == "State" and ctx.level == 5 and ctx.has_permission("population_estimates:manage")
+    pending_count_this_occ = _integer((current.get("coverage") or {}).get("pending"))
+    last_approved_entry = next(
+        ((when, row) for when, row in reversed(list(zip(dates, history[:-1]))) if row.get("total") is not None),
+        None,
+    )
     occurrence_note = (
         f"{_integer(current.get('n_counted'))} locations counted · {_short_date(latest)} · "
         + ("approved and pending reports" if include_pending else "approved reports only")
     )
+    if current.get("total") is None and not multiple_services:
+        extra_bits = []
+        if pending_count_this_occ:
+            extra_bits.append(f"{pending_count_this_occ} awaiting review")
+        if last_approved_entry is not None:
+            prev_date, prev_row = last_approved_entry
+            extra_bits.append(f"last approved {_number(prev_row.get('total'))} ({_short_date(prev_date)})")
+        if extra_bits:
+            occurrence_note = f"{occurrence_note} · {' · '.join(extra_bits)}."
+    active_workers = summary.get("active_workers")
     overview_metrics = [
         _metric(f"Latest {program_label} attendance", population_value, occurrence_note, "Reported attendance"),
+        _metric(
+            "Active church workers",
+            "Unavailable" if active_workers is None else _number(active_workers),
+            "Recognized workers marked Active in this scope.",
+            "Active church workers",
+        ),
+        _metric(
+            "Reporting coverage",
+            f"{_integer(current.get('n_received'))} of {_integer(current.get('n_expected'))}",
+            f"{_integer((current.get('coverage') or {}).get('approved'))} approved · "
+            f"{pending_count_this_occ} awaiting review · "
+            f"{_coverage_values(current)['missing']} not reported · {_short_date(latest)}.",
+            "Reporting coverage",
+        ),
+        _metric(
+            "Combined tithes and offerings",
+            *_collection_card_values(collection),
+            "Combined collection",
+        ),
     ]
-    if program == "sunday_worship_service":
-        active_workers = summary.get("active_workers")
-        overview_metrics.append(
-            _metric(
-                "Active church workers",
-                "Unavailable" if active_workers is None else _number(active_workers),
-                "Recognized workers marked Active in this scope.",
-                "Active church workers",
-            )
-        )
-        overview_metrics.append(
-            _metric(
-                "Reporting coverage",
-                f"{_integer(current.get('n_received'))} of {_integer(current.get('n_expected'))}",
-                f"{_integer((current.get('coverage') or {}).get('approved'))} approved · "
-                f"{_integer((current.get('coverage') or {}).get('pending'))} awaiting review · "
-                f"{_coverage_values(current)['missing']} not reported · {_short_date(latest)}.",
-                "Reporting coverage",
-            )
-        )
-        overview_metrics.append(
-            _metric(
-                "Combined tithes and offerings",
-                *_collection_card_values(collection),
-                "Combined collection",
-            )
-        )
 
     if level == "Location":
         location_nodes = series.get("location_nodes") or []
@@ -831,7 +905,7 @@ async def render_analytics_dashboard(request: Request, ctx: Any) -> Any:
                 Div(
                     Div(children_panel, id="analytics-children-panel"),
                     initial_attention,
-                    _waiting_on_decision(summary, weeks),
+                    _waiting_on_decision(summary, weeks, ctx),
                     cls="analytics-content-split analytics-priority-panels",
                 ),
                 Div(

@@ -4,6 +4,10 @@ from urllib.parse import parse_qs, urlsplit
 
 
 def test_missing_weeks_break_the_population_line_instead_of_becoming_zero():
+    import json
+    from bs4 import BeautifulSoup
+    from fasthtml.common import to_xml
+
     chart = _line_chart(
         [
             {"date": "2026-10-11", "average": None, "counted": 0, "expected": 1},
@@ -14,22 +18,30 @@ def test_missing_weeks_break_the_population_line_instead_of_becoming_zero():
         4,
     )
 
-    rendered_svg = str(chart.children[0])
-    assert chart.attrs["data-points"] == ""
-    assert "<polyline" not in rendered_svg
-    assert 'cy="180.0"' not in rendered_svg
-    assert rendered_svg.count("<circle") == 1
+    soup = BeautifulSoup(to_xml(chart), "html.parser")
+    host = soup.select_one("[data-chartjs-config]")
+    assert host is not None
+    cfg = json.loads(host["data-chartjs-config"])
+    line_ds = cfg["data"]["datasets"][0]
+    assert line_ds["spanGaps"] is False
+    assert line_ds["data"] == [None, None, None, 166]
 
 
 def test_weekly_program_chart_uses_selected_program_in_accessible_label():
-    chart = _line_chart([{"date": "2026-11-12", "average": 25, "counted": 1, "expected": 2}], 4, "Thursday Revival")
-    rendered_svg = str(chart.children[0])
+    from fasthtml.common import to_xml
 
-    assert "reporting coverage for Thursday Revival" in rendered_svg
-    assert "by Sunday" not in rendered_svg
+    chart = _line_chart([{"date": "2026-11-12", "average": 25, "counted": 1, "expected": 2}], 4, "Thursday Revival")
+    rendered = to_xml(chart)
+
+    assert "Thursday Revival" in rendered
+    assert 'aria-label="Avg Thursday Revival attendance"' in rendered
 
 
 def test_an_approved_zero_is_plotted_as_zero_and_adjacent_weeks_connect():
+    import json
+    from bs4 import BeautifulSoup
+    from fasthtml.common import to_xml
+
     chart = _line_chart(
         [
             {"date": "2026-10-25", "average": 0, "counted": 1, "expected": 1},
@@ -38,13 +50,18 @@ def test_an_approved_zero_is_plotted_as_zero_and_adjacent_weeks_connect():
         4,
     )
 
-    rendered_svg = str(chart.children[0])
-    assert chart.attrs["data-points"]
-    assert '<polyline points="' in rendered_svg
-    assert 'cy="180.0"' in rendered_svg
+    soup = BeautifulSoup(to_xml(chart), "html.parser")
+    host = soup.select_one("[data-chartjs-config]")
+    assert host is not None
+    cfg = json.loads(host["data-chartjs-config"])
+    assert cfg["data"]["datasets"][0]["data"] == [0, 20]
 
 
 def test_population_points_bars_and_week_labels_share_the_same_x_centres():
+    import json
+    from bs4 import BeautifulSoup
+    from fasthtml.common import to_xml
+
     chart = _line_chart(
         [
             {"date": "2026-10-25", "average": 100, "counted": 1, "expected": 4},
@@ -52,14 +69,13 @@ def test_population_points_bars_and_week_labels_share_the_same_x_centres():
         ],
         4,
     )
-    rendered_svg = str(chart.children[0])
-
-    point_x = 'cx="253.5"' in rendered_svg
-    first_bar_x = 'x="155.8"' in rendered_svg
-    first_label_x = 'x="253.5" y="330"' in rendered_svg
-    assert point_x and first_bar_x and first_label_x
-    assert "100%" in rendered_svg and "50%" in rendered_svg and "0%" in rendered_svg
-    assert 'data-share="25.0"' in rendered_svg
+    soup = BeautifulSoup(to_xml(chart), "html.parser")
+    host = soup.select_one("[data-chartjs-config]")
+    assert host is not None
+    cfg = json.loads(host["data-chartjs-config"])
+    assert cfg["data"]["labels"] == ["10-25", "11-01"]
+    assert cfg["data"]["datasets"][0]["data"] == [100, 120]
+    assert cfg["data"]["datasets"][1]["data"] == [25.0, 75.0]
 
 
 def test_dashboard_link_preserves_scope_period_pending_and_weeks():

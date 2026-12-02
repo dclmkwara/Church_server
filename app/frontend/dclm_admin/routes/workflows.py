@@ -4,7 +4,7 @@ from fasthtml.common import A, Div, Form, H3, H4, Input, Option, P, Select, Text
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
-from faststrap import Button
+from faststrap import Button, Timeline, TimelineItem
 
 from ..backend import BackendClientError
 from ..auth_context import build_context
@@ -53,32 +53,34 @@ async def _workflows_nav(ctx, active: str):
 
 
 async def _request_timeline(row):
-    return Div(
+    return Timeline(
         *[
-            Div(
-                Div(P(step["label"], cls="fw-semibold mb-1"), P(step["note"], cls="small text-muted mb-0")),
-                cls=f"drawer-note-box {'admin-border-primary' if step['state'] == 'current' else ''}",
+            TimelineItem(
+                step["label"],
+                description=step["note"],
+                variant="primary" if step.get("state") == "current" else ("success" if step.get("state") == "done" else "secondary"),
+                active=(step.get("state") == "current"),
             )
             for step in row["timeline"]
         ],
-        cls="d-grid gap-2",
+        density="compact",
     )
 
 
 async def _request_history(row):
     if not row["review_history"]:
         return P("No review history.", cls="text-muted mb-0")
-    return Div(
+    return Timeline(
         *[
-            Div(
-                P(f"{entry['reviewer']} - {entry['action'].replace('_', ' ').title()}", cls="fw-semibold mb-1"),
-                P(entry["note"], cls="small text-muted mb-1"),
-                P(entry["time"], cls="small text-muted mb-0"),
-                cls="drawer-note-box",
+            TimelineItem(
+                f"{entry['reviewer']} - {entry['action'].replace('_', ' ').title()}",
+                description=entry["note"],
+                time=str(entry.get("time") or ""),
+                variant="success" if "approve" in str(entry.get("action", "")).lower() else ("danger" if "reject" in str(entry.get("action", "")).lower() else "info"),
             )
             for entry in row["review_history"]
         ],
-        cls="d-grid gap-2",
+        density="compact",
     )
 
 

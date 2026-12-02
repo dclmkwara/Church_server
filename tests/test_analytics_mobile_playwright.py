@@ -320,10 +320,14 @@ def test_rendered_dashboard_components_fit_phone_and_tablet_widths():
                     action = page.locator(".analytics-attention-item button").first
                     if action.count():
                         assert action.bounding_box()["y"] >= title.bounding_box()["y"] + title.bounding_box()["height"]
-                effective_svg_font = page.locator(".analytics-svg-label").first.evaluate(
-                    "element => parseFloat(getComputedStyle(element).fontSize) * element.ownerSVGElement.getBoundingClientRect().width / element.ownerSVGElement.viewBox.baseVal.width"
-                )
-                assert effective_svg_font >= 11, f"{kind} SVG label is {effective_svg_font:.1f}px at {width}px"
+                if page.locator(".analytics-svg-label").count():
+                    effective_svg_font = page.locator(".analytics-svg-label").first.evaluate(
+                        "element => parseFloat(getComputedStyle(element).fontSize) * element.ownerSVGElement.getBoundingClientRect().width / element.ownerSVGElement.viewBox.baseVal.width"
+                    )
+                    assert effective_svg_font >= 11, f"{kind} SVG label is {effective_svg_font:.1f}px at {width}px"
+                else:
+                    canvas_box = page.locator(".chartjs-canvas").first.bounding_box()
+                    assert canvas_box is not None and canvas_box["width"] > 0 and canvas_box["height"] >= 200
                 for control in page.locator(".analytics-child-link, .analytics-attention-title, .analytics-remind-form button, .analytics-info summary").all():
                     assert control.evaluate("element => element.getBoundingClientRect().height") >= 40
             context.close()
